@@ -45,6 +45,9 @@ Lo que ya está instalado y funcionando:
 | [jsonwebtoken](https://github.com/auth0/node-jsonwebtoken) | 9.0 | Firma y verifica los tokens JWT (`sign` y `verify`) |
 | [socket.io](https://socket.io/) | 4.8 | El chat de los Dates en tiempo real (WebSockets), en el mismo puerto que la API |
 | [tsx](https://tsx.is/) | 4.23 | Ejecuta TypeScript sin compilar y reinicia la API al guardar (`npm run dev`) |
+| [Vitest](https://vitest.dev/) | 5.1 | Ejecuta los tests (`npm test`) |
+| [Supertest](https://github.com/ladjs/supertest) | 7.3 | Hace peticiones HTTP a la app de Express en los tests end-to-end |
+| [Pact](https://docs.pact.io/) | 17.1 | Tests de contrato: verifica que la API cumple lo que espera el frontend |
 | [Oxlint](https://oxc.rs/docs/guide/usage/linter) | 1.85 | Analiza el código de `src/` y detecta errores comunes |
 | [Prettier](https://prettier.io/) | extensión de VS Code | Da formato al código al guardar (reglas en `.prettierrc`) |
 
@@ -138,7 +141,8 @@ base de datos sí se guardan cifradas, porque el modelo `User` las cifra antes d
 
 ```
 src/
-  server.ts        Punto de entrada: conecta con MongoDB, registra el middleware y las rutas y arranca el servidor
+  app.ts           La app de Express: middleware, rutas y errores. No conecta ni escucha: la usan server.ts y los tests
+  server.ts        Punto de entrada: conecta con MongoDB, arranca el chat y el job de caducidad, y escucha
   seed.ts          Script que llena la base de datos con los datos de ejemplo
   seed-data.ts     Los datos de ejemplo
   config/          Lee las variables de entorno y las reúne en un objeto config
@@ -178,12 +182,18 @@ src/
   utils/           Funciones pequeñas sin dependencias de Express
     password.ts      Cifra y comprueba contraseñas con scrypt
     escape-regexp.ts Escapa el texto de una búsqueda para usarlo en una expresión regular
+test/              Tests automáticos (ver "Tests")
+  helpers/db.ts      Conecta con la base de datos de los tests, la vacía y crea usuarios
+  e2e/               Recorridos enteros por HTTP contra la API y MongoDB
+  contract/          Verificación del contrato del frontend con Pact
+pacts/             Copia del contrato que genera el frontend
+vitest.config.mts  Configuración de los tests y sus variables de entorno
 ```
 
 Una petición recorre las capas siempre en el mismo orden:
 
 ```
-cliente -> server.ts (logger, JSON, CORS) -> routes/ -> middleware/ (token, rol y validación) -> controllers/ -> services/ -> models/ -> MongoDB
+cliente -> app.ts (logger, JSON, CORS) -> routes/ -> middleware/ (token, rol y validación) -> controllers/ -> services/ -> models/ -> MongoDB
 ```
 
 Cada capa hace una sola cosa. Por eso los `services/` y los `models/` no importan Express:
@@ -533,9 +543,105 @@ a dos `User` y un `Message` a su `Date` y a quien lo escribió. El diagrama se g
 fichero de datos del equipo, el mismo que usa el visor de la base de datos del blog, para que coincida
 con los modelos del código: si un modelo cambia, se cambia ahí y se vuelve a generar.
 
-## Cómo se ha probado la API
+## Tests
 
-No hay tests automáticos en el backend. Al cerrar cada rama se prueba lo hecho contra la API arrancada y
+El backend tiene dos tipos de tests automáticos, los de la card
+[H13](https://github.com/mariacazorla/STUDUDATE---BACKEND/issues/16) del GitHub Project. Se ejecutan con Vitest.
+
+| Tipo | Qué comprueba | Dónde |
+|---|---|---|
+| End-to-end | Recorridos enteros como los haría la app: peticiones HTTP reales que pasan por las rutas, los middlewares, los controllers y MongoDB, sin nada simulado | `test/e2e/` |
+| Contrato (Pact) | Que la API responde lo que el frontend necesita. El contrato lo escribe el frontend y aquí se guarda una copia | `test/contract/` y `pacts/` |
+
+### Antes de ejecutarlos
+
+- MongoDB arrancado, el mismo que usas con `npm run dev`. Los tests trabajan en su propia base de datos,
+  `studate_test`, y la vacían al empezar cada fichero: tu base de datos `studate` no se toca. Si el nombre
+  no acaba en `_test`, los tests se niegan a arrancar.
+- `npm install` hecho. No hace falta `.env`: las variables de los tests están en `vitest.config.mts`.
+- Para usar otra base de datos (por ejemplo, una de Atlas), se indica en `MONGO_URL_TEST`, también acabada en `_test`:
+  - Linux y Mac: `MONGO_URL_TEST="mongodb+srv://.../studate_test" npm test`
+  - Windows (PowerShell): `$env:MONGO_URL_TEST="mongodb+srv://.../studate_test"; npm test`
+
+### Ejecutarlos
+
+| Comando | Qué ejecuta |
+|---|---|
+| `npm test` | Todos |
+| `npm run test:e2e` | Solo los end-to-end |
+| `npm run test:contract` | Solo el contrato |
+
+Funcionan igual en Windows, Mac y Linux. Antes del resumen, Pact escribe su informe: cada interacción del
+contrato con su código, cabeceras y body marcados como `OK`. `npm test` termina así; cada línea es un paso
+de un escenario de la H13:
+
+```
+ ✓ test/contract/studate-frontend.pact.test.ts > Contrato · la API cumple el contrato del frontend > verifica cada interacción de pacts/studate-frontend-studate-api.json
+ ✓ test/e2e/match.e2e.test.ts > E2E · El recorrido del match > Ana y Bruno se registran (201, rol user y sin contraseña en la respuesta)
+ ...
+ ✓ test/e2e/seguridad.e2e.test.ts > E2E · Sin permisos no se entra > el admin pide la lista de Planes y recibe 200
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+```
+
+### Qué prueba cada uno
+
+| Escenario de la H13 | Dónde | Qué hace |
+|---|---|---|
+| El recorrido del match funciona de punta a punta | `test/e2e/match.e2e.test.ts` | Ana y Bruno se registran e inician sesión; a Ana le sale Bruno en La Orla; los dos se dan A+ y se abre un Date que los dos ven en `GET /dates` |
+| Sin permisos no se entra | `test/e2e/seguridad.e2e.test.ts` | Sin token, 401; con la contraseña mal, 401 y sin token; un estudiante en `GET /plans`, 403; el admin, 200 |
+| El backend cumple el contrato del frontend | `test/contract/studate-frontend.pact.test.ts` | Arranca la API en un puerto libre y verifica las 4 interacciones del contrato: login web (con la cookie `HttpOnly`), login del móvil (el refresh token en el JSON), login incorrecto (401) y `GET /users/me` |
+| Un cambio que rompe el contrato se detecta | El mismo test | Ver "Comprobar que el contrato detecta un cambio" |
+| La CI pasa los tests en cada push | `.github/workflows/ci.yml` | Ver "En la CI" |
+
+### Comprobar que el contrato detecta un cambio
+
+Es la forma más rápida de ver para qué sirve:
+
+1. En `src/controllers/Auth.ts`, en la respuesta del login de la web
+   (`res.status(200).json({ token: result.token, user: result.user })`), cambia `token:` por `accessToken:`.
+2. Ejecuta `npm run test:contract`. Sale en rojo y termina así:
+   ```
+   Error: La API no cumple el contrato del frontend:
+     - un login correcto desde la web: $ Actual map is missing the following keys: token
+   ```
+   Las otras tres interacciones siguen en verde: solo falla la que usa ese campo.
+3. Deshaz el cambio (`git checkout src/controllers/Auth.ts`) y vuelve a pasar.
+
+### Cuando el frontend cambia el contrato
+
+El contrato no se escribe aquí. Lo genera el test de contrato del frontend (en `packages/shared`, ver su
+README), y `pacts/studate-frontend-studate-api.json` es una copia. Si el frontend cambia lo que pide o
+espera de la API:
+
+1. En el frontend, `npm test` genera el contrato nuevo en `packages/shared/pacts/`. También se puede
+   descargar de la página del run de su CI (artefacto `contrato-pact`).
+2. Cópialo aquí, en `pacts/`. Con los dos repos en la misma carpeta (cambia la ruta si no es así):
+   - Linux y Mac: `cp ../Minim2-Studate-Diego-Frontend/packages/shared/pacts/studate-frontend-studate-api.json pacts/`
+   - Windows (PowerShell): `Copy-Item ..\Minim2-Studate-Diego-Frontend\packages\shared\pacts\studate-frontend-studate-api.json pacts\`
+3. Ejecuta `npm run test:contract`. Si pasa, haz commit de la copia. Si no pasa, la API no da lo que el
+   frontend necesita: se habla con el frontend antes de tocar nada.
+
+Si se olvida el paso 2, la CI del frontend avisa: su job "Contrato al día en el backend" sale en rojo.
+
+### En la CI
+
+El job "Tests end-to-end y de contrato" de `.github/workflows/ci.yml` arranca un MongoDB propio, que solo
+existe mientras dura el job, y ejecuta `npm test` en cada push y pull request a `main` y `develop`. La
+imagen de Docker solo se publica si pasan el lint, el build y estos tests.
+
+### Límites conocidos
+
+- El contrato viaja como una copia en este repo. Lo habitual en una empresa es un Pact Broker, que además
+  comprueba antes de desplegar que las versiones son compatibles (`can-i-deploy`). Queda para el proyecto
+  final, junto con el despliegue.
+- El contrato cubre el login y `GET /users/me`. El resto de rutas sigue descrito a mano en el apartado
+  Contrato de [LOGS.md](LOGS.md).
+
+### Pruebas a mano
+
+Antes de los tests automáticos, cada rama se probaba a mano contra la API arrancada y
 con la base de datos recién sembrada (`npm run seed -- --reset`), con curl (o `fetch`, y `socket.io-client`
 para el chat), también los casos de error: sin
 token, con el rol que no toca, con ids que no existen o mal formados, con el body mal y con las reglas de
