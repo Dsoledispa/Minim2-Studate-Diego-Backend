@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+# Pact manda un aviso anónimo (sistema y versión) al instalarse. En la CI no hace falta
+env:
+  PACT_DO_NOT_TRACK: '1'
+
 jobs:
   verify:
     name: Lint y build
