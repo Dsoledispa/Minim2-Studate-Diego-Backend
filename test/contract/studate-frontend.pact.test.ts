@@ -20,6 +20,35 @@ import { clearTestDb, connectTestDb, createUser, disconnectTestDb } from '../hel
 // Los provider states: tienen que llamarse exactamente igual que en el contrato
 const EXISTE_LAIA = 'existe la estudiante laia@example.com con la contraseña studate26';
 
+// Lo que necesitamos del informe que da Pact cuando falla la verificación
+interface InformePact {
+    interactionResults?: {
+        description: string;
+        result: string;
+        mismatch?: { mismatches?: { path?: string; mismatch: string }[] };
+    }[];
+}
+
+// Pact lanza un error cuyo mensaje es un JSON muy largo. Aquí se deja solo lo que una persona necesita leer:
+// qué interacciones fallan y por qué. El informe completo, interacción por interacción, ya sale antes en la
+// salida. Si el error no tiene ese formato, se devuelve tal cual
+const resumenDelFallo = (error: unknown) => {
+    try {
+        const informe = JSON.parse(error instanceof Error ? error.message : String(error)) as InformePact;
+
+        const fallos = (informe.interactionResults ?? [])
+            .filter((interaccion) => interaccion.result !== 'OK')
+            .map((interaccion) => {
+                const motivos = (interaccion.mismatch?.mismatches ?? []).map((m) => `${m.path ?? ''} ${m.mismatch}`.trim());
+                return `  - ${interaccion.description}: ${motivos.join('; ')}`;
+            });
+
+        return new Error(`La API no cumple el contrato del frontend:\n${fallos.join('\n')}`);
+    } catch {
+        return error;
+    }
+};
+
 describe('Contrato · la API cumple el contrato del frontend', () => {
     let server: Server;
     let baseUrl: string;
@@ -43,7 +72,7 @@ describe('Contrato · la API cumple el contrato del frontend', () => {
     });
 
     it('verifica cada interacción de pacts/studate-frontend-studate-api.json', async () => {
-        await new Verifier({
+        const verifier = new Verifier({
             provider: 'studate-api',
             providerBaseUrl: baseUrl,
             pactUrls: [path.resolve(process.cwd(), 'pacts', 'studate-frontend-studate-api.json')],
@@ -66,6 +95,12 @@ describe('Contrato · la API cumple el contrato del frontend', () => {
             },
 
             logLevel: 'warn'
-        }).verifyProvider();
+        });
+
+        try {
+            await verifier.verifyProvider();
+        } catch (error) {
+            throw resumenDelFallo(error);
+        }
     });
 });
