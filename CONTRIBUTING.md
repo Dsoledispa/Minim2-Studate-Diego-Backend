@@ -40,11 +40,13 @@ Cada commit es un cambio con sentido propio. El mensaje empieza por el tipo de c
 
 - `npm run build` termina sin errores.
 - `npm run lint` termina sin errores.
+- `npm test` pasa todos los tests (con MongoDB arrancado; ver "Tests" en el README).
 - El código está formateado con Prettier (se hace solo al guardar en VS Code).
 - No subes tu `.env`. Si añades una variable nueva, añádela también a `.env.example` y a la tabla
   del README.
 - Si cambias algo que usa el frontend (una ruta, la forma de una respuesta, un evento del socket),
   lo apuntas en el apartado Contrato de [LOGS.md](LOGS.md) y avisas a quien lleva el frontend.
+  Si está en el contrato de Pact (`pacts/`), `npm run test:contract` te dirá si lo rompes.
 - Marcas en [LOGS.md](LOGS.md) las tareas que cierras y añades una entrada a la bitácora.
 
 Nota sobre las contraseñas: las de los datos de ejemplo son públicas a propósito (ver el README).
