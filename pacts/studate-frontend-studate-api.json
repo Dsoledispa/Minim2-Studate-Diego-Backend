@@ -1,0 +1,321 @@
+{
+  "consumer": {
+    "name": "studate-frontend"
+  },
+  "interactions": [
+    {
+      "description": "un login con la contraseña incorrecta",
+      "providerStates": [
+        {
+          "name": "existe la estudiante laia@example.com con la contraseña studate26"
+        }
+      ],
+      "request": {
+        "body": {
+          "email": "laia@example.com",
+          "password": "no-es-esta"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "method": "POST",
+        "path": "/auth/login"
+      },
+      "response": {
+        "body": {
+          "message": "Email o contraseña incorrectos"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.message": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 401
+      }
+    },
+    {
+      "description": "un login correcto desde la app del móvil",
+      "providerStates": [
+        {
+          "name": "existe la estudiante laia@example.com con la contraseña studate26"
+        }
+      ],
+      "request": {
+        "body": {
+          "email": "laia@example.com",
+          "password": "studate26"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Client": "movil"
+        },
+        "method": "POST",
+        "path": "/auth/login"
+      },
+      "response": {
+        "body": {
+          "refreshToken": "refresh-token",
+          "token": "access-token",
+          "user": {
+            "_id": "6ab3f2fe9c500204a7d5f80b",
+            "email": "laia@example.com",
+            "name": "Laia Puig",
+            "role": "user"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.refreshToken": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.token": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user._id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.email": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.role": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^(user|admin)$"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "un login correcto desde la web",
+      "providerStates": [
+        {
+          "name": "existe la estudiante laia@example.com con la contraseña studate26"
+        }
+      ],
+      "request": {
+        "body": {
+          "email": "laia@example.com",
+          "password": "studate26"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "method": "POST",
+        "path": "/auth/login"
+      },
+      "response": {
+        "body": {
+          "token": "access-token",
+          "user": {
+            "_id": "6ab3f2fe9c500204a7d5f80b",
+            "email": "laia@example.com",
+            "name": "Laia Puig",
+            "role": "user"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Set-Cookie": "refreshToken=refresh-token; Path=/auth; HttpOnly; SameSite=Strict"
+        },
+        "matchingRules": {
+          "body": {
+            "$.token": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user._id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.email": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.role": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^(user|admin)$"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Set-Cookie": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^refreshToken=[^;]+;.*HttpOnly.*$"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "una petición de mi usuario con el token",
+      "providerStates": [
+        {
+          "name": "existe la estudiante laia@example.com con la contraseña studate26"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": "Bearer access-token"
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^Bearer .+$"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/users/me"
+      },
+      "response": {
+        "body": {
+          "user": {
+            "_id": "6ab3f2fe9c500204a7d5f80b",
+            "email": "laia@example.com",
+            "name": "Laia Puig",
+            "role": "user"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.user._id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.email": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.user.role": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^(user|admin)$"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "17.1.4"
+    },
+    "pactRust": {
+      "ffi": "0.5.14",
+      "models": "1.3.18"
+    },
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "provider": {
+    "name": "studate-api"
+  }
+}
