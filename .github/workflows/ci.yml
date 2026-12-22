@@ -1,4 +1,5 @@
-# En cada push (y en cada pull request) pasa el lint y el build. Si van bien y es un push, construye la
+# En cada push (y en cada pull request) pasa el lint, el build y los tests (end-to-end y de contrato, con
+# un MongoDB propio del job). Si todo va bien y es un push, construye la
 # imagen de Docker y la publica en GitHub Container Registry (ghcr.io), como en el Seminario 10:
 #
 #   push a main     -> ghcr.io/<owner>/<repo>:latest   (la que despliega el docker compose)
@@ -17,6 +18,10 @@ on:
 permissions:
   contents: read
 
+# Pact manda un aviso anónimo (sistema y versión) al instalarse. En la CI no hace falta
+env:
+  PACT_DO_NOT_TRACK: '1'
+
 jobs:
   verify:
     name: Lint y build
@@ -33,9 +38,35 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  test:
+    name: Tests end-to-end y de contrato
+    runs-on: ubuntu-latest
+    # MongoDB para los tests, solo mientras dura el job. Los tests usan la base de datos studate_test
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+
   image:
     name: Imagen de Docker
-    needs: verify
+    # Solo se publica si pasan el lint, el build y los tests
+    needs: [verify, test]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

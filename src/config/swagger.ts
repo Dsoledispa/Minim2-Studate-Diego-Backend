@@ -556,8 +556,8 @@ const swaggerDocument = swaggerJsdoc({
     apis: [
         swaggerPath(path.join(__dirname, '../routes/*.ts')),
         swaggerPath(path.join(__dirname, '../routes/*.js')),
-        swaggerPath(path.join(__dirname, '../server.ts')),
-        swaggerPath(path.join(__dirname, '../server.js'))
+        swaggerPath(path.join(__dirname, '../app.ts')),
+        swaggerPath(path.join(__dirname, '../app.js'))
     ]
 });
 

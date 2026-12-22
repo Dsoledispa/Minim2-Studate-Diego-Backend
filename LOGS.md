@@ -12,6 +12,10 @@ El tablero del sprint, con las horas, es el [GitHub Project de Studate](https://
 
 Lo que backend y frontend tienen que cumplir igual. Si algo de aquí cambia, se cambia en los dos LOGS.md.
 
+- **Verificado con Pact** (Mínimo 2, H13): el login (web, móvil y el 401) y `GET /users/me` ya no están solo
+  escritos aquí: el frontend los declara en su test de contrato y el backend los verifica en cada push. El
+  resto del contrato sigue siendo este texto.
+
 - **Rutas públicas**: `POST /auth/register` y `POST /auth/login`. `POST /auth/refresh` y `POST /auth/logout` se autentican con el refresh token (en la cookie o, la app del móvil, en el body). `GET /ping` y la documentación
   (`/api-docs`) también son públicas. Todo lo demás exige token.
 - **Registro**: el cuerpo es `{ name, email, password }` (contraseña de 8 caracteres como mínimo; `role` no se acepta, todo usuario nuevo es `user`). Responde 201 con `{ user }` y **sin token**, 409
@@ -222,6 +226,15 @@ Lo que backend y frontend tienen que cumplir igual. Si algo de aquí cambia, se 
 - [x] Diagrama de clases de la base de datos · María
 - [x] Flujo de arquitectura: web, móvil, nginx, API, socket.io y MongoDB, y el camino de una petición con JWT (en el README de STUDATE---DOCKER) · Diego
 - [ ] GitHub Project y Excel de horas al día (al hacer push) · Diego
+
+### Mínimo 2
+
+#### Tests end-to-end y de contrato en la CI ([H13](https://github.com/mariacazorla/STUDUDATE---BACKEND/issues/16))
+
+- [x] La app de Express en `app.ts`, la base de tests con Vitest y Supertest, y los E2E del recorrido del match y de permisos (`feat/e2e-tests`) · Diego
+- [x] Job de tests en la CI con MongoDB; la imagen solo se publica si pasan (`feat/e2e-tests`) · Diego
+- [x] Verificación del contrato de Pact del frontend, con un resumen legible si falla (`feat/contract-tests`, `fix/contract-legible`) · Diego
+- [x] README, LOGS, CONTRIBUTING y AI_LOG (`docs/minim2`) · Diego
 
 ## Bitácora
 
@@ -643,3 +656,26 @@ La bitácora del Seminario 7, de donde viene este código, se conserva en el tag
   `REFRESH_COOKIE_PATH=/api/auth`, `COOKIE_SECURE=true` y `CORS_ORIGINS=https://ea3.upc.edu`. Comprobado desde fuera: `/api/ping`, login, refresh
   al recargar, chat por socket.io (en polling, porque el proxy no deja pasar WebSocket), backoffice, y el 27017 cerrado. El guion y las lecciones del
   despliegue están en el README de [STUDATE---DOCKER](https://github.com/mariacazorla/STUDATE---DOCKER).
+
+### 2026-12-22 · Mínimo 2: tests end-to-end y de contrato en la CI (H13)
+
+- **Encargo** (enunciado del Mínimo 2): "Implementar tests end-to-end i tests de contracte, i integrar-ne l'execució a les pipelines de
+  CI/CD", con una sola card Gherkin: [H13](https://github.com/mariacazorla/STUDUDATE---BACKEND/issues/16). No se despliega nada en el
+  servidor: el despliegue queda para el proyecto final.
+- **`src/app.ts`**: la app de Express sale de `server.ts`, que ahora solo conecta con MongoDB, arranca el chat y el job de caducidad y
+  escucha. Así los tests usan la misma app que producción sin arrancar el servidor. `/ping` sigue en Swagger (`swagger.ts` lee `app.ts`).
+- **E2E** (`test/e2e/`): Supertest contra la app y MongoDB de verdad, en la base de datos `studate_test`. El helper (`test/helpers/db.ts`)
+  se niega a vaciar una base de datos que no acabe en `_test`. Dos ficheros: el recorrido del match (registro, login, La Orla, A+ mutuo y
+  el Date en `/dates`, 6 pasos) y los permisos (401 sin token, 401 con la contraseña mal, 403 y 200 en `/plans`).
+- **Contrato** (`test/contract/`, `pacts/`): Pact 17.1.4 verifica la copia del contrato que genera el frontend contra la API arrancada en
+  un puerto libre. Un provider state ("existe la estudiante laia@example.com...") y un filtro que cambia el token inventado del contrato
+  por uno real de Laia. Si falla, el error final es un resumen legible con la interacción y el motivo.
+- **CI**: job "Tests end-to-end y de contrato" con `mongo:8` como servicio; `image` pasa a `needs: [verify, test]`; `PACT_DO_NOT_TRACK`
+  para que Pact no mande su aviso anónimo de instalación. Scripts `test`, `test:e2e` y `test:contract`, que funcionan en Windows y Linux.
+- **Decisiones**: Pact guiado por el consumidor, y no validar las respuestas contra el Swagger (eso solo probaría que la API cumple su
+  propia documentación). Una copia del contrato en `pacts/` en vez de un Pact Broker: sin cuenta externa ni secretos, y lo que aporta el
+  broker (`can-i-deploy` antes de desplegar) depende del despliegue, que aquí no hay. Sin navegador: los tests se ejecutan con `npm test`.
+- **Validación**: 11 tests en verde en local y en GitHub Actions (run 51126244652); la imagen empieza cuando terminan los tests. Con
+  `token` cambiado por `accessToken` en el login, falla solo "un login correcto desde la web" con "Actual map is missing the following
+  keys: token", y al deshacerlo vuelve a verde.
+- Prompts de IA: en [AI_LOG_M2.md](AI_LOG_M2.md) (y al final de [AI_LOG.md](AI_LOG.md)).
